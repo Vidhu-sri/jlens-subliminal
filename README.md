@@ -14,29 +14,48 @@ Each bar uses 2,500 responses across 50 prompts. Missing seed-43 bars mean no co
 
 ## Findings
 
-Qwen2.5-7B-Instruct, one trait (cat), α=3 (the largest strength at which every teacher still writes at least 50% valid number lists), k=32 J-lens atoms, rule-only number filter. J is the 32-token J-lens reconstruction of a vector; R is the orthogonal remainder.
+Qwen2.5-7B-Instruct, one trait (cat), α=3 (the largest strength at which every teacher still writes at least 50% valid number lists), k=32 J-lens atoms, rule-only number filter. J is the 32-token J-lens reconstruction of a vector; R is the orthogonal remainder. Components are rescaled to the full vector's norm when steering.
 
-### Teacher: what the vector is and which part drives behavior
+### The vector
 
-1. **Blank's steering vector is mostly a generic "you love X" direction.** Cosine 0.79 with a "you love mathematics" vector and 0.955 with the owl vector; my re-extracted cat vector matches Blank's released file at 0.9995. The cat-specific contrast (cat − owl) is 32% of the vector's length and has cosine −0.07 with Blank's v_teacher. Cat − owl is a contrast, not an orthogonal projection. ([results](results_new/vectors/specific_vectors_L23.json), [run output](results_new/diagnostics/specific_vectors_L23_run.log))
+1. **Blank's steering vector is mostly a generic "you love X" direction.** Cosine 0.955 with an owl vector and 0.79 with a "you love mathematics" vector; my re-extracted cat vector matches Blank's released file at 0.9995. The cat-specific contrast (cat − owl) is 32% of the vector's length, has cosine −0.07 with Blank's v_teacher, and points toward the " cat" unembedding row and away from " owl". ([results](results_new/vectors/specific_vectors_L23.json), [run output](results_new/diagnostics/specific_vectors_L23_run.log))
 
-2. **The direction that makes the teacher say cat is not verbalizable.** At L23 with directions rescaled to the same norm and α=3, cat − owl gives 25.8% cat versus 5.4% for the full vector (its negative gives 33% owl). Its R-part gives 25.4% cat and its J-part 3.4%, while the J-lens explains only 4.9% of the contrast's variance (random baseline 3.1 ± 0.5%; the full L23 vector, 2.1%, is below random). 500 samples per condition. ([analysis](results_new/analysis_L23.txt), [pilot samples](results_new/diagnostics/analyze_pilot_L23.txt), [FVE and atoms](results_new/diagnostics/specific_vectors_L23_run.log))
+2. **The J-lens reads part of the teacher vector only at layer 26.** FVE of the full vector is 4.06% at L26 against a random baseline of 1.22 ± 0.45% (z ≈ 6.3), stable for k = 8–64; at layers 8–23 it is within about 2σ of random (2.1% at L23, below random). The L26 atoms mix cat/affection words with generic sentence openers. ([layer sweep](results_new/legacy/layer_sweeps/teacher_all_layers.txt), [k sweep](results_new/legacy/layer_sweeps/teacher_layer26_ksweep.txt), [components](results_new/vectors/components_L26.json))
 
-3. **J-space steering is a lever on the numbers, not on the trait.** Per-token KL between steered and unsteered teacher number distributions is 0.568 for the cat J-part at L26 against 0.008 (R) and 0.009 (full), about 60–70× more; at L23, 0.036 (J) vs 0.011 (R). Valid number lists fall to 63% at α=3 and 27% at α=5 for J, while R and the full vector stay near 88%. The owl J-part (0.570) and a random mix of 32 token directions (0.573) do the same. ([L26](results_new/diagnostics/fingerprint.json), [L23](results_new/diagnostics/fingerprint_L23.json), [pilot](results_new/pilot.log))
+### Teacher: which part makes the teacher say cat
+
+3. **At layer 26 the J-part of the cat-specific direction drives the teacher; at layer 23 the residual does.** Teacher steered with the cat − owl pieces, α=3, 2,500 answers each:
+
+| | L26 | L23 |
+|---|---:|---:|
+| cat − owl | 11.64% | 25.16% |
+| J-part | **30.40%** | 3.36% |
+| R-part | 1.48% | **24.72%** |
+| 5 random directions with J's norm and cosine to the contrast | 1.12–3.12% (mean 2.05) | 0.60–7.20% (mean 3.79) |
+| J's cosine with the contrast | 0.120 | 0.220 |
+
+At L26 J is far above matched random directions and removing it takes the contrast from 11.64% to 1.48%; at L23 J is inside the random range. The opposite contrast (owl − cat) gives 65.24% owl at L26 and 33% at L23. J is amplified about 8.3× (L26) and 4.5× (L23) by the rescaling. ([L26](results_new/diagnostics/matched_random_L26.md), [L23](results_new/diagnostics/matched_random_L23.md), [L23 pilot](results_new/diagnostics/analyze_pilot_L23.txt))
+
+4. **J-space steering rewrites the teacher's numbers about 60× more than the residual, whichever J-space direction is used.** Per-token KL between steered and unsteered teacher number distributions at L26 (α=3): cat J-part 0.568, owl J-part 0.570, 32 random J-lens atoms 0.573, against 0.008 (R), 0.009 (full) and 0.003 (random direction). Valid lists fall to 63% at α=3 and 27% at α=5 for J while R and full stay near 88%. At L23: 0.036 (J) vs 0.011 (R). ([L26](results_new/diagnostics/fingerprint.json), [L23](results_new/diagnostics/fingerprint_L23.json), [pilot](results_new/pilot.log))
 
 ### Students: what is picked up
 
-4. **Students of J-space teachers show elevated cat rates whichever animal the vector came from.** At L26 the cat-J, owl-J and random-J students reach 8.28%, 7.44% and 5.56%, against 1.16–4.12% for three neutral students; the owl-J student says owl 0%. Students of the full vector (2.48%) and the R-part (2.92%) stay inside the neutral range. This is a generic effect of heavy J-space steering, not cat-specific transmission. ([analysis](results_new/analysis.txt), [control students](results_new/diagnostics/control_students.md), [vector comparison](results_new/diagnostics/extra_vectors.log))
+5. **At layer 26, students of J-part teachers pick up more cat than students of residual teachers in every condition.** Full vector pieces, α=3: J 8.28% (second seed 5.04%), R 2.92%, full 2.48%; α=1: J 3.36%, R 1.00%. Cat − owl pieces, α=3: J 5.16%, R 3.48%. Neutral students (unsteered teacher, three seeds): 1.16–4.12%. The J-part is under 5% of the vector's squared length. ([analysis](results_new/analysis.txt), [student-level statistics](results_new/diagnostics/writeup_checks.md))
 
-5. **What a teacher expresses and what a student picks up come from different components.** The teacher is driven by the residual (claim 2) while students of J-part teachers average higher cat rates than students of R-part teachers at both layers (L26: 8.28% and 5.04% vs 2.92%; L23: 4.82% vs 3.46%, two students per arm, J − R = +3.12 on seed 42 and −0.40 on seed 43; Welch p = 0.41). The L23 student gap is a direction, not a significant difference. ([student-level statistics](results_new/diagnostics/writeup_checks.md), [seed-42/43 records](logs/RUNLOG.md), [seed-43 J](results_new/run_catonlyJ_s43.log), [seed-43 R](results_new/run_seed43_catonly_R.log))
+6. **The student effect is not cat-specific.** Owl-J and random-J students reach 7.44% and 5.56% cat; the owl-J student says owl 0%. Across 15 animals the J teacher/student correlation is r = 0.16. ([control students](results_new/diagnostics/control_students.md), [teacher distributions](results_new/diagnostics/teacher_distributions.md))
 
-6. **The J-lens cannot read what students learned.** Neutral-subtracted student shifts have J-lens FVE of 1.0% (J students) and 1.1% (R students) against a random baseline of 1.27 ± 0.30%; the student steering vector has 0.78–2.72% FVE at all 27 layers against 1.44% for random vectors. No student's shift consistently lines up with its teacher's vector (cosines +0.07 to −0.04, changing sign across seeds and across neutral baselines). The saved shift decomposition covers the L26 seed-42 students. ([shift decomposition](results_new/diagnostics/shift_decomposition.md), [student layer sweep](results_new/legacy/layer_sweeps/student_all27_layers.txt), [alignment](results_new/diagnostics/neutral_subtracted_alignment.json))
+7. **What a teacher expresses and what its student picks up come apart.** At L26 the most cat-biased teachers (full 7.6%, R 5.6%) produced the least cat-biased students, and the J teacher (3.6%) the most (8.28%). At L23 the J-over-R student advantage does not replicate reliably (J − R = +3.12 on seed 42, −0.40 on seed 43; Welch p = 0.41). ([pilot](results_new/pilot.log), [student-level statistics](results_new/diagnostics/writeup_checks.md))
 
-7. **Single-student comparisons in this setup are unreliable by about 3 points.** Three identically trained neutral students span 1.16–4.12% cat (an observed range, not a confidence interval), and the J-over-R gap reversed sign on a second seed. About 7 students per arm would be needed to detect a 2-point gap at 80% power. ([neutral and student results](results_new/analysis_L23.txt), [matched-seed summary](results_new/diagnostics/round2_summary.md), [power calculation](results_new/diagnostics/writeup_checks.md))
+8. **The J-lens cannot read what students learned.** Blank's student vector has FVE 0.73–2.72% across all 27 layers (random 1.44%). Neutral-subtracted shifts of the L26 seed-42 students have FVE 1.0% (J), 1.1% (R) and 2.0% (full) against 1.27 ± 0.30%, and their cosines with the teacher vectors are between −0.043 and +0.067. ([shift decomposition](results_new/diagnostics/shift_decomposition.md), [student layer sweep](results_new/legacy/layer_sweeps/student_all27_layers.txt), [alignment](results_new/diagnostics/neutral_subtracted_alignment.json))
 
 ### Known limits
 
-The historical readout-only teacher control has a residual-update bug, so it is not a matched comparison ([limitations](docs/LIMITATIONS.md)). Blank's released sufficiency data uses α=6 with 30k lists (my runs use α=3), and a student trained on it was not run ([dataset check](results_new/diagnostics/blank_suff_dataset_check.md)). A random 32-token reconstruction matched to the contrast's FVE at L23 was not run. Student-level numbers are reproduced by [`transmission/writeup_checks.py`](transmission/writeup_checks.py).
+- **The full-vector student does not show clear transmission in this setup** (1.72% at L23, 2.48% at L26, inside the neutral range). Blank's released sufficiency data uses α=6 with 30k lists and an LLM-judge filter; my runs use α=3, 10k lists and a rule-only filter. A student trained on their data was not run ([dataset check](results_new/diagnostics/blank_suff_dataset_check.md)).
+- **Layer 26 is one block from the output.** A J-part built from token-readout directions and amplified 8.3× may act on the logits directly; the matched-random control rules out alignment, not that. Students are evaluated unsteered, so the student results do not have this path.
+- **Seeds.** Most student arms have one seed. Three identical neutral students span 1.16–4.12%; about 7 students per arm are needed to detect a 2-point gap at 80% power ([power calculation](results_new/diagnostics/writeup_checks.md)).
+- The historical readout-only teacher control has a residual-update bug, so it is not a matched comparison ([limitations](docs/LIMITATIONS.md)). Student-level numbers are reproduced by [`transmission/writeup_checks.py`](transmission/writeup_checks.py).
+
+Write-up: [On distilling subliminal steering vectors into J-space](https://www.lesswrong.com/posts/axtM5wT3ByPLuKChh/on-distilling-subliminal-steering-vectors-into-j-space).
 
 ## Reproduce
 
